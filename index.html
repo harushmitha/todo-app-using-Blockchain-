@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Blockchain To-Do List</title>
+  <script src="https://cdn.jsdelivr.net/npm/web3@1.10.0/dist/web3.min.js"></script>
+  <style>
+    body { font-family: Arial; padding: 20px; background: #f7f7f7; max-width: 600px; margin: auto; }
+    h2 { color: #2c3e50; }
+    input, button { padding: 10px; margin: 10px 0; width: 100%; box-sizing: border-box; }
+    button { background: #3498db; color: white; border: none; cursor: pointer; }
+    button:hover { background: #2980b9; }
+    .task-box, .task-list { background: white; padding: 15px; border: 1px solid #ccc; margin-top: 10px; }
+    #walletAddress { margin-bottom: 15px; color: green; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <h2>📝 Blockchain To-Do List</h2>
+  <button onclick="connectWallet()">🔗 Connect Wallet</button>
+  <div id="walletAddress"></div>
+
+  <input type="text" id="taskInput" placeholder="Enter a new task">
+  <button onclick="createTask()">Add Task</button>
+
+  <input type="number" id="taskIdInput" placeholder="Enter Task ID to view">
+  <button onclick="getTask()">Get Task</button>
+
+  <div id="taskDisplay" class="task-box"></div>
+
+  <input type="number" id="toggleIdInput" placeholder="Enter Task ID to toggle">
+  <button onclick="toggleTask()">Toggle Completed</button>
+
+  <input type="number" id="deleteIdInput" placeholder="Enter Task ID to delete">
+  <button onclick="deleteTask()">Delete Task</button>
+
+  <button onclick="listTasks()">📋 Show All Tasks</button>
+  <div id="taskList" class="task-list"></div>
+
+  <script>
+    const contractAddress = "0x30f1C6Dedb42C7551DA12b12fD9DdFa892891645";
+    const contractABI = [
+	{
+		"inputs": [
+			{
+				"internalType": "string",
+				"name": "_content",
+				"type": "string"
+			}
+		],
+		"name": "createTask",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "deleteTask",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"anonymous": false,
+		"inputs": [
+			{
+				"indexed": false,
+				"internalType": "uint256",
+				"name": "id",
+				"type": "uint256"
+			},
+			{
+				"indexed": false,
+				"internalType": "bool",
+				"name": "completed",
+				"type": "bool"
+			}
+		],
+		"name": "TaskCompleted",
+		"type": "event"
+	},
+	{
+		"anonymous": false,
+		"inputs": [
+			{
+				"indexed": false,
+				"internalType": "uint256",
+				"name": "id",
+				"type": "uint256"
+			},
+			{
+				"indexed": false,
+				"internalType": "string",
+				"name": "content",
+				"type": "string"
+			},
+			{
+				"indexed": false,
+				"internalType": "bool",
+				"name": "completed",
+				"type": "bool"
+			}
+		],
+		"name": "TaskCreated",
+		"type": "event"
+	},
+	{
+		"anonymous": false,
+		"inputs": [
+			{
+				"indexed": false,
+				"internalType": "uint256",
+				"name": "id",
+				"type": "uint256"
+			}
+		],
+		"name": "TaskDeleted",
+		"type": "event"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "toggleCompleted",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "getTask",
+		"outputs": [
+			{
+				"internalType": "string",
+				"name": "",
+				"type": "string"
+			},
+			{
+				"internalType": "bool",
+				"name": "",
+				"type": "bool"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "isTaskDeleted",
+		"outputs": [
+			{
+				"internalType": "bool",
+				"name": "",
+				"type": "bool"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "taskCount",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"name": "tasks",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "id",
+				"type": "uint256"
+			},
+			{
+				"internalType": "string",
+				"name": "content",
+				"type": "string"
+			},
+			{
+				"internalType": "bool",
+				"name": "completed",
+				"type": "bool"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	}
+];
+let web3;
+    let contract;
+    let account;
+
+    async function connectWallet() {
+      if (window.ethereum) {
+        const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+        account = accounts[0];
+        web3 = new Web3(window.ethereum);
+        contract = new web3.eth.Contract(contractABI, contractAddress);
+        document.getElementById("walletAddress").innerText = "Connected: " + account;
+      } else {
+        alert("Please install MetaMask!");
+      }
+    }
+
+    async function createTask() {
+      const content = document.getElementById("taskInput").value;
+      if (!content) return alert("Please enter task content.");
+      await contract.methods.createTask(content).send({ from: account });
+      alert("Task added successfully!");
+      document.getElementById("taskInput").value = "";
+    }
+
+    async function getTask() {
+      const id = document.getElementById("taskIdInput").value;
+      if (!id) return alert("Enter Task ID.");
+      try {
+        const result = await contract.methods.getTask(id).call();
+        const content = result[0];
+        const status = result[1] ? "✅ Completed" : "❌ Not Completed";
+        document.getElementById("taskDisplay").innerText = `Task: ${content}\nStatus: ${status}`;
+      } catch (err) {
+        document.getElementById("taskDisplay").innerText = "Task not found.";
+      }
+    }
+
+    async function toggleTask() {
+      const id = document.getElementById("toggleIdInput").value;
+      if (!id) return alert("Enter Task ID to toggle.");
+      try {
+        await contract.methods.toggleCompleted(id).send({ from: account });
+        alert("Task status toggled.");
+      } catch (err) {
+        alert("Error toggling task. Make sure the task ID exists.");
+      }
+    }
+
+    async function deleteTask() {
+      const id = document.getElementById("deleteIdInput").value;
+      if (!id) return alert("Enter Task ID to delete.");
+      try {
+        await contract.methods.deleteTask(id).send({ from: account });
+        alert("Task deleted.");
+      } catch (err) {
+        alert("Error deleting task.");
+      }
+    }
+
+    async function listTasks() {
+      const listDiv = document.getElementById("taskList");
+      listDiv.innerHTML = "Loading tasks...";
+      try {
+        const count = await contract.methods.taskCount().call();
+        let html = "";
+        for (let i = 1; i <= count; i++) {
+          const isDeleted = await contract.methods.isTaskDeleted(i).call();
+          if (!isDeleted) {
+            const task = await contract.methods.tasks(i).call();
+            const status = task.completed ? "✅" : "❌";
+            html += `<div>🆔 ${task.id}: ${task.content} - ${status}</div>`;
+          }
+        }
+        listDiv.innerHTML = html || "No tasks found.";
+      } catch (err) {
+        listDiv.innerHTML = "Error loading tasks.";
+      }
+    }
+  </script>
+</body>
+</html>
